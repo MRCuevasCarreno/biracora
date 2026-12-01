@@ -42,9 +42,59 @@
           <button id="logout-button" type="button">Cerrar sesión</button>
         </header>
 
-        <div class="auth-data-grid">
-          <section class="auth-data-card" aria-labelledby="vehicle-heading">
-            <h2 id="vehicle-heading">Registrar vehículo</h2>
+        <section id="vehicle-search-view" class="portal-view" aria-labelledby="vehicle-search-heading">
+          <header class="portal-heading">
+            <div>
+              <p class="eyebrow">GESTIÓN DEL TALLER</p>
+              <h2 id="vehicle-search-heading">Buscar vehículo</h2>
+              <p>Busca por patente para revisar su ficha e historial.</p>
+            </div>
+          </header>
+
+          <section class="auth-card search-card" aria-label="Búsqueda de vehículos">
+            <fieldset class="search-mode-options">
+              <legend>¿Cómo quieres buscar?</legend>
+              <label><input type="radio" name="search-mode" value="plate" checked> Por patente</label>
+              <label><input type="radio" name="search-mode" value="details"> Por datos del vehículo o dueño</label>
+            </fieldset>
+            <div id="plate-search-fields">
+              <label for="vehicle-search">Patente</label>
+              <div class="search-control">
+                <input id="vehicle-search" type="search" autocomplete="off" placeholder="Ej. LZ233">
+                <button id="clear-vehicle-search" class="button button-light" type="button" hidden>Limpiar</button>
+              </div>
+              <p class="form-hint">Puedes escribir la patente completa o una parte; no importan espacios, guiones ni mayúsculas.</p>
+            </div>
+            <div id="detail-search-fields" class="search-criteria" hidden>
+              <label for="search-make">Marca
+                <select id="search-make"><option value="">Todas las marcas</option></select>
+              </label>
+              <label for="search-model">Modelo
+                <select id="search-model"><option value="">Todos los modelos</option></select>
+              </label>
+              <label for="search-year">Año
+                <input id="search-year" type="number" min="1886" max="2100" inputmode="numeric" placeholder="Cualquier año">
+              </label>
+              <label for="search-owner">Nombre del dueño
+                <input id="search-owner" type="search" autocomplete="off" placeholder="Escribe el nombre">
+              </label>
+              <p class="form-hint">Completa uno o más filtros. Las opciones de marca y modelo corresponden a vehículos registrados.</p>
+            </div>
+            <p id="vehicle-list-heading" class="result-count">Últimas 10 patentes agregadas</p>
+            <p id="vehicles-empty" class="auth-empty" hidden></p>
+            <p id="vehicle-result-count" class="result-count" aria-live="polite"></p>
+            <ul id="vehicles-list" class="vehicle-result-list" aria-live="polite"></ul>
+            <button id="show-vehicle-form" class="button button-primary" type="button">＋ Registrar vehículo</button>
+          </section>
+
+          <section id="vehicle-form-card" class="auth-card form-card" aria-labelledby="vehicle-heading" hidden>
+            <div class="card-heading">
+              <div>
+                <p class="eyebrow">NUEVO REGISTRO</p>
+                <h3 id="vehicle-heading">Registrar vehículo</h3>
+              </div>
+              <button id="cancel-vehicle-form" class="button button-light" type="button">Cancelar</button>
+            </div>
             <form id="vehicle-form" class="auth-data-form">
               <label for="vehicle-plate">Patente
                 <input id="vehicle-plate" name="plate" maxlength="12" required>
@@ -62,7 +112,8 @@
                   <input id="vehicle-year" name="model_year" type="number" min="1886" max="2100">
                 </label>
                 <label for="vehicle-chassis">Chasis
-                  <input id="vehicle-chassis" name="chassis" maxlength="100">
+                  <input id="vehicle-chassis" name="chassis" maxlength="17" minlength="17" pattern="[A-HJ-NPR-Za-hj-npr-z0-9]{17}" title="Ingresa un VIN de 17 caracteres; no se usan I, O ni Q.">
+                  <span class="form-hint">VIN de 17 caracteres; sin I, O ni Q.</span>
                 </label>
               </div>
               <label for="vehicle-customer">Cliente
@@ -70,24 +121,107 @@
               </label>
               <div class="auth-field-row">
                 <label for="vehicle-phone">Teléfono
-                  <input id="vehicle-phone" name="contact_phone" type="tel" maxlength="40">
+                  <span class="phone-input"><span class="phone-prefix" aria-label="Chile, código +56">🇨🇱 +56</span><input id="vehicle-phone" name="contact_phone" type="tel" inputmode="numeric" autocomplete="tel-national" minlength="9" maxlength="9" pattern="9[0-9]{8}" placeholder="990091888" aria-describedby="vehicle-phone-hint"></span>
+                  <span id="vehicle-phone-hint" class="form-hint">Ingresa los 9 dígitos del celular, comenzando con 9.</span>
                 </label>
                 <label for="vehicle-email">Correo del cliente
                   <input id="vehicle-email" name="contact_email" type="email" maxlength="254">
                 </label>
               </div>
-              <button id="vehicle-submit" type="submit">Guardar vehículo</button>
+              <div class="form-actions">
+                <button id="vehicle-submit" class="button button-primary" type="submit">Guardar vehículo</button>
+              </div>
+            </form>
+          </section>
+        </section>
+
+        <section id="vehicle-detail-view" class="portal-view" aria-labelledby="vehicle-detail-title" hidden>
+          <div class="detail-toolbar screen-only">
+            <button id="back-to-search" class="button button-light" type="button">← Volver a búsqueda</button>
+            <button id="new-job-button" class="button button-primary" type="button">＋ Nueva orden de trabajo</button>
+          </div>
+
+          <article class="auth-card vehicle-summary-card">
+            <header class="vehicle-summary-header">
+              <div>
+                <p class="eyebrow">FICHA DEL VEHÍCULO</p>
+                <h2 id="vehicle-detail-title">—</h2>
+                <p id="vehicle-detail-name" class="muted"></p>
+              </div>
+              <div class="vehicle-summary-actions">
+                <span id="vehicle-job-count" class="count-badge">0 órdenes</span>
+                <button id="edit-vehicle-button" class="button button-light" type="button">Editar datos</button>
+              </div>
+            </header>
+            <dl class="vehicle-facts">
+              <div><dt>Cliente</dt><dd id="vehicle-detail-customer">—</dd></div>
+              <div><dt>Teléfono</dt><dd id="vehicle-detail-phone">—</dd></div>
+              <div><dt>Correo</dt><dd id="vehicle-detail-email">—</dd></div>
+              <div><dt>Año</dt><dd id="vehicle-detail-year">—</dd></div>
+              <div><dt>Chasis</dt><dd id="vehicle-detail-chassis">—</dd></div>
+            </dl>
+          </article>
+
+          <section id="vehicle-edit-card" class="auth-card form-card" aria-labelledby="vehicle-edit-heading" hidden>
+            <div class="card-heading">
+              <div>
+                <p class="eyebrow">ACTUALIZAR FICHA</p>
+                <h3 id="vehicle-edit-heading">Datos del vehículo y dueño</h3>
+              </div>
+              <button id="cancel-vehicle-edit" class="button button-light" type="button">Cancelar</button>
+            </div>
+            <form id="vehicle-edit-form" class="auth-data-form">
+              <div id="admin-vehicle-fields" class="auth-field-row" hidden>
+                <label for="edit-vehicle-make">Marca
+                  <input id="edit-vehicle-make" name="make" maxlength="100" required>
+                </label>
+                <label for="edit-vehicle-model">Modelo
+                  <input id="edit-vehicle-model" name="model" maxlength="100" required>
+                </label>
+              </div>
+              <label for="edit-vehicle-customer">Nombre del dueño
+                <input id="edit-vehicle-customer" name="customer_name" maxlength="200" required>
+              </label>
+              <div class="auth-field-row">
+                <label for="edit-vehicle-phone">Teléfono
+                  <span class="phone-input"><span class="phone-prefix" aria-label="Chile, código +56">🇨🇱 +56</span><input id="edit-vehicle-phone" name="contact_phone" type="tel" inputmode="numeric" autocomplete="tel-national" minlength="9" maxlength="9" pattern="9[0-9]{8}" placeholder="990091888" aria-describedby="edit-vehicle-phone-hint"></span>
+                  <span id="edit-vehicle-phone-hint" class="form-hint">Ingresa los 9 dígitos del celular, comenzando con 9.</span>
+                </label>
+                <label for="edit-vehicle-email">Correo
+                  <input id="edit-vehicle-email" name="contact_email" type="email" maxlength="254">
+                </label>
+              </div>
+              <label for="edit-vehicle-chassis">Chasis
+                <input id="edit-vehicle-chassis" name="chassis" maxlength="17" minlength="17" pattern="[A-HJ-NPR-Za-hj-npr-z0-9]{17}" title="Ingresa un VIN de 17 caracteres; no se usan I, O ni Q.">
+                <span class="form-hint">VIN de 17 caracteres; sin I, O ni Q.</span>
+              </label>
+              <div class="form-actions">
+                <button id="vehicle-edit-submit" class="button button-primary" type="submit">Guardar cambios</button>
+              </div>
             </form>
           </section>
 
-          <section class="auth-data-card" aria-labelledby="job-heading">
-            <h2 id="job-heading">Crear orden de trabajo</h2>
+          <section class="auth-card history-card" aria-labelledby="jobs-list-heading">
+            <header class="card-heading">
+              <div>
+                <p class="eyebrow">MANTENCIONES Y TRABAJOS</p>
+                <h3 id="jobs-list-heading">Historial de órdenes</h3>
+              </div>
+              <span id="jobs-count" class="count-badge">0</span>
+            </header>
+            <ul id="jobs-list" class="job-record-list" aria-live="polite"></ul>
+            <p id="jobs-empty" class="auth-empty" hidden>No hay órdenes registradas para este vehículo.</p>
+          </section>
+
+          <section id="job-form-card" class="auth-card form-card" aria-labelledby="job-heading" hidden>
+            <div class="card-heading">
+              <div>
+                <p class="eyebrow">NUEVO REGISTRO</p>
+                <h3 id="job-heading">Crear orden de trabajo</h3>
+              </div>
+              <button id="cancel-job-form" class="button button-light" type="button">Cancelar</button>
+            </div>
             <form id="job-form" class="auth-data-form">
-              <label for="job-vehicle">Vehículo
-                <select id="job-vehicle" name="vehicle_id" required>
-                  <option value="">Selecciona un vehículo</option>
-                </select>
-              </label>
               <div class="auth-field-row">
                 <label for="job-date">Fecha
                   <input id="job-date" name="work_date" type="date" required>
@@ -105,23 +239,116 @@
               <label for="job-notes">Observaciones
                 <textarea id="job-notes" name="notes" rows="2" maxlength="5000"></textarea>
               </label>
-              <button id="job-submit" type="submit">Crear orden</button>
+              <div class="auth-field-row">
+                <label for="job-cost">Costo (CLP)
+                  <input id="job-cost" name="cost" type="number" min="0" step="1" inputmode="numeric" placeholder="Sin costo registrado">
+                </label>
+                <label for="job-mechanic-name">Mecánico encargado
+                  <input id="job-mechanic-name" name="mechanic_name" maxlength="200" autocomplete="name">
+                </label>
+              </div>
+              <div class="form-actions">
+                <button id="job-submit" class="button button-primary" type="submit">Crear orden</button>
+              </div>
             </form>
           </section>
-        </div>
+        </section>
 
-        <div class="auth-data-grid">
-          <section class="auth-data-card" aria-labelledby="vehicles-list-heading">
-            <h2 id="vehicles-list-heading">Vehículos registrados</h2>
-            <ul id="vehicles-list" class="auth-record-list"></ul>
-            <p id="vehicles-empty" class="auth-empty" hidden>No hay vehículos registrados.</p>
-          </section>
-          <section class="auth-data-card" aria-labelledby="jobs-list-heading">
-            <h2 id="jobs-list-heading">Órdenes recientes</h2>
-            <ul id="jobs-list" class="auth-record-list"></ul>
-            <p id="jobs-empty" class="auth-empty" hidden>No hay órdenes registradas.</p>
-          </section>
-        </div>
+        <dialog id="job-detail-dialog" class="job-detail-dialog" aria-labelledby="job-detail-title">
+          <article class="auth-card job-order">
+            <header class="job-order-header">
+              <div>
+                <p class="eyebrow">BITÁCORA MECÁNICA · ORDEN DE TRABAJO</p>
+                <h2 id="job-detail-title">Orden de trabajo</h2>
+                <p id="job-detail-vehicle" class="muted"></p>
+              </div>
+              <div class="job-date">
+                <span>FECHA</span>
+                <strong id="job-detail-date">—</strong>
+                <div class="job-dialog-actions screen-only">
+                  <button id="edit-job-button" class="button button-light" type="button" hidden>Editar orden</button>
+                  <button id="print-job-button" class="button button-light" type="button">Exportar PDF</button>
+                  <button id="close-job-detail" class="button button-primary" type="button">Cerrar</button>
+                </div>
+              </div>
+            </header>
+            <section class="job-plate-banner">
+              <div><span>PATENTE</span><strong id="job-detail-plate">—</strong></div>
+              <div><span>KILOMETRAJE</span><strong id="job-detail-mileage">—</strong></div>
+            </section>
+            <dl class="job-contact-facts">
+              <div><dt>Cliente</dt><dd id="job-detail-customer">—</dd></div>
+              <div><dt>Teléfono</dt><dd id="job-detail-phone">—</dd></div>
+              <div><dt>Correo</dt><dd id="job-detail-email">—</dd></div>
+            </dl>
+            <section class="record-section">
+              <h3>Trabajo realizado</h3>
+              <p id="job-detail-description"></p>
+            </section>
+            <section class="record-section">
+              <h3>Insumos</h3>
+              <p id="job-detail-supplies"></p>
+            </section>
+            <section class="record-section">
+              <h3>Observaciones</h3>
+              <p id="job-detail-notes"></p>
+            </section>
+            <dl class="job-contact-facts job-order-facts">
+              <div><dt>Costo</dt><dd id="job-detail-cost">Sin costo registrado</dd></div>
+              <div><dt>Mecánico encargado</dt><dd id="job-detail-mechanic">Sin información</dd></div>
+            </dl>
+            <section id="job-edit-card" class="job-edit-card screen-only" hidden aria-labelledby="job-edit-heading">
+              <header class="card-heading">
+                <h3 id="job-edit-heading">Editar orden de trabajo</h3>
+                <button id="cancel-job-edit" class="button button-light" type="button">Cancelar</button>
+              </header>
+              <form id="job-edit-form" class="auth-data-form">
+                <div class="auth-field-row">
+                  <label for="edit-job-date">Fecha
+                    <input id="edit-job-date" name="work_date" type="date" required>
+                  </label>
+                  <label for="edit-job-mileage">Kilometraje
+                    <input id="edit-job-mileage" name="mileage" type="number" min="0" step="1" required>
+                  </label>
+                </div>
+                <label for="edit-job-description">Trabajo realizado
+                  <textarea id="edit-job-description" name="work_description" rows="3" maxlength="10000" required></textarea>
+                </label>
+                <label for="edit-job-supplies">Insumos
+                  <textarea id="edit-job-supplies" name="supplies" rows="2" maxlength="5000"></textarea>
+                </label>
+                <label for="edit-job-notes">Observaciones
+                  <textarea id="edit-job-notes" name="notes" rows="2" maxlength="5000"></textarea>
+                </label>
+                <div class="auth-field-row">
+                  <label for="edit-job-cost">Costo (CLP)
+                    <input id="edit-job-cost" name="cost" type="number" min="0" step="1" inputmode="numeric">
+                  </label>
+                  <label for="edit-job-mechanic-name">Mecánico encargado
+                    <input id="edit-job-mechanic-name" name="mechanic_name" maxlength="200" autocomplete="name">
+                  </label>
+                </div>
+                <div class="form-actions">
+                  <button id="job-edit-submit" class="button button-primary" type="submit">Guardar orden</button>
+                </div>
+              </form>
+            </section>
+            <section class="job-photo-section" aria-labelledby="job-photos-heading">
+              <header class="card-heading">
+                <h3 id="job-photos-heading">Imágenes de la orden</h3>
+                <span id="job-photo-count" class="count-badge">0</span>
+              </header>
+              <form id="photo-upload-form" class="photo-upload-form">
+                <label for="job-photo-files">Agregar imágenes (JPG, JPEG o PNG; máximo 10 MiB cada una)
+                  <input id="job-photo-files" name="photos" type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" multiple>
+                </label>
+                <button id="photo-upload-submit" class="button button-primary" type="submit">Subir imágenes</button>
+              </form>
+              <p id="job-photos-empty" class="auth-empty">Esta orden aún no tiene imágenes.</p>
+              <ul id="job-photos-list" class="job-photos-list" aria-live="polite"></ul>
+            </section>
+          </article>
+        </dialog>
       </section>
 
       <p id="auth-status" class="auth-status" role="status" aria-live="polite" hidden></p>

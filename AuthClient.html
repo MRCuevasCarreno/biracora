@@ -6,24 +6,64 @@
   const loginView = document.getElementById('login-view');
   const sessionView = document.getElementById('session-view');
   const loginForm = document.getElementById('login-form');
+  const vehicleSearchView = document.getElementById('vehicle-search-view');
+  const vehicleDetailView = document.getElementById('vehicle-detail-view');
+  const jobDetailDialog = document.getElementById('job-detail-dialog');
+  const vehicleSearch = document.getElementById('vehicle-search');
+  const clearVehicleSearch = document.getElementById('clear-vehicle-search');
+  const searchModeInputs = Array.from(document.querySelectorAll('input[name="search-mode"]'));
+  const plateSearchFields = document.getElementById('plate-search-fields');
+  const detailSearchFields = document.getElementById('detail-search-fields');
+  const searchMake = document.getElementById('search-make');
+  const searchModel = document.getElementById('search-model');
+  const searchYear = document.getElementById('search-year');
+  const searchOwner = document.getElementById('search-owner');
+  const vehicleListHeading = document.getElementById('vehicle-list-heading');
+  const vehicleFormCard = document.getElementById('vehicle-form-card');
+  const showVehicleFormButton = document.getElementById('show-vehicle-form');
   const vehicleForm = document.getElementById('vehicle-form');
+  const vehicleEditCard = document.getElementById('vehicle-edit-card');
+  const vehicleEditForm = document.getElementById('vehicle-edit-form');
+  const vehicleEditButton = document.getElementById('edit-vehicle-button');
+  const vehicleEditSubmit = document.getElementById('vehicle-edit-submit');
+  const adminVehicleFields = document.getElementById('admin-vehicle-fields');
+  const jobFormCard = document.getElementById('job-form-card');
   const jobForm = document.getElementById('job-form');
+  const jobEditButton = document.getElementById('edit-job-button');
+  const jobEditCard = document.getElementById('job-edit-card');
+  const jobEditForm = document.getElementById('job-edit-form');
+  const jobEditSubmit = document.getElementById('job-edit-submit');
+  const photoUploadForm = document.getElementById('photo-upload-form');
+  const photoFileInput = document.getElementById('job-photo-files');
+  const photoUploadSubmit = document.getElementById('photo-upload-submit');
+  const jobPhotosList = document.getElementById('job-photos-list');
+  const jobPhotosEmpty = document.getElementById('job-photos-empty');
   const loginButton = document.getElementById('login-button');
   const logoutButton = document.getElementById('logout-button');
   const vehicleSubmit = document.getElementById('vehicle-submit');
   const jobSubmit = document.getElementById('job-submit');
-  const jobVehicle = document.getElementById('job-vehicle');
+  const newJobButton = document.getElementById('new-job-button');
   const statusElement = document.getElementById('auth-status');
   const sessionEmail = document.getElementById('session-email');
   const sessionRole = document.getElementById('session-role');
   const vehiclesList = document.getElementById('vehicles-list');
   const jobsList = document.getElementById('jobs-list');
   const vehiclesEmpty = document.getElementById('vehicles-empty');
+  const vehicleResultCount = document.getElementById('vehicle-result-count');
   const jobsEmpty = document.getElementById('jobs-empty');
+  const supabaseVehicleFields = 'id, plate, make, model, model_year, chassis, customer_name, contact_phone, contact_email, created_at';
+  const supabaseJobFields = 'id, vehicle_id, plate, work_date, customer_name, contact_phone, contact_email, vehicle, chassis, mileage, work_description, supplies, notes, cost, mechanic_name';
+  const supabasePhotoFields = 'id, job_id, storage_path, file_name, mime_type, file_size_bytes, created_at';
+  const maxPhotoBytes = 10 * 1024 * 1024;
   let supabaseClient = null;
   let sessionVersion = 0;
+  let vehicleSelectionVersion = 0;
   let jobFormBusy = false;
+  let currentRole = null;
   let vehicles = [];
+  let selectedVehicle = null;
+  let selectedJob = null;
+  let jobDetailVersion = 0;
 
   function setStatus(message, kind) {
     statusElement.textContent = message;
@@ -47,8 +87,9 @@
   }
 
   function updateJobAvailability() {
-    jobSubmit.disabled = !supabaseClient || vehicles.length === 0 || jobFormBusy;
-    jobVehicle.disabled = vehicles.length === 0 || jobFormBusy;
+    const unavailable = !supabaseClient || !selectedVehicle || jobFormBusy;
+    newJobButton.disabled = unavailable;
+    jobSubmit.disabled = unavailable;
   }
 
   function localDateValue() {
@@ -58,91 +99,581 @@
     return `${date.getFullYear()}-${month}-${day}`;
   }
 
+  function showPortalView(view) {
+    vehicleSearchView.hidden = view !== 'search';
+    vehicleDetailView.hidden = view !== 'vehicle';
+  }
+
   function showLogin() {
+    vehicleSelectionVersion += 1;
     shell.classList.remove('is-session');
     loginView.hidden = false;
     sessionView.hidden = true;
+    selectedVehicle = null;
+    currentRole = null;
     vehicles = [];
     vehiclesList.replaceChildren();
     jobsList.replaceChildren();
+    vehicleForm.reset();
+    vehicleEditForm.reset();
+    jobForm.reset();
+    vehicleFormCard.hidden = true;
+    vehicleEditCard.hidden = true;
+    jobFormCard.hidden = true;
+    if (jobDetailDialog.open) jobDetailDialog.close();
+    vehicleSearch.value = '';
+    searchMake.value = '';
+    searchModel.value = '';
+    searchYear.value = '';
+    searchOwner.value = '';
+    searchModeInputs[0].checked = true;
     setBusy(false);
     updateJobAvailability();
   }
 
   function showSession(user, role) {
+    vehicleSelectionVersion += 1;
     loginForm.reset();
     sessionEmail.textContent = user.email || 'Cuenta autenticada';
     sessionRole.textContent = role === 'ADMIN' ? 'Administrador' : 'Mecánico';
     shell.classList.add('is-session');
     loginView.hidden = true;
     sessionView.hidden = false;
+    selectedVehicle = null;
+    currentRole = role;
+    vehicleSearch.value = '';
+    searchMake.value = '';
+    searchModel.value = '';
+    searchYear.value = '';
+    searchOwner.value = '';
+    searchModeInputs[0].checked = true;
+    vehicleFormCard.hidden = true;
+    vehicleEditCard.hidden = true;
+    jobFormCard.hidden = true;
+    if (jobDetailDialog.open) jobDetailDialog.close();
+    showPortalView('search');
+    adminVehicleFields.hidden = role !== 'ADMIN';
+    vehicleEditForm.elements.namedItem('make').required = role === 'ADMIN';
+    vehicleEditForm.elements.namedItem('model').required = role === 'ADMIN';
+    updateJobAvailability();
   }
 
-  function appendRecord(list, title, detail) {
-    const item = document.createElement('li');
-    const heading = document.createElement('strong');
-    const description = document.createElement('span');
-    heading.textContent = title;
-    description.textContent = detail;
-    item.append(heading, description);
-    list.append(item);
+  function normalizePlate(value) {
+    return String(value || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]/gi, '')
+      .toUpperCase();
+  }
+
+  function normalizeSearchText(value) {
+    return String(value || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim()
+      .toLocaleLowerCase();
+  }
+
+  function chileNationalPhone(value) {
+    let digits = String(value || '').replace(/\D/g, '');
+    if (digits.length === 11 && digits.startsWith('56')) digits = digits.slice(2);
+    return digits;
+  }
+
+  function formatChilePhone(value) {
+    const national = chileNationalPhone(value);
+    if (!/^9\d{8}$/.test(national)) return String(value || '').trim();
+    return `+56 ${national[0]} ${national.slice(1, 5)} ${national.slice(5)}`;
+  }
+
+  function vehicleContactValues(form) {
+    const phone = chileNationalPhone(form.get('contact_phone'));
+    if (phone && !/^9\d{8}$/.test(phone)) {
+      throw new Error('El celular debe tener 9 dígitos y comenzar con 9.');
+    }
+    const email = String(form.get('contact_email') || '').trim();
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new Error('Ingresa un correo electrónico válido.');
+    }
+    const chassis = String(form.get('chassis') || '').trim().toUpperCase();
+    if (chassis && !/^[A-HJ-NPR-Z0-9]{17}$/.test(chassis)) {
+      throw new Error('El VIN debe tener 17 caracteres y no incluir I, O ni Q.');
+    }
+    return {
+      contact_phone: phone ? `+56${phone}` : '',
+      contact_email: email,
+      chassis
+    };
+  }
+
+  function extractLegacyJobFields(notes) {
+    const lines = String(notes || '').split(/\r?\n/);
+    const costLine = lines.find((line) => /^\s*Costo\s*:/i.test(line));
+    const mechanicLine = lines.find((line) => /^\s*M[eé]c[aá]nico(?:\s+encargado)?\s*:/i.test(line));
+    const costText = costLine ? costLine.replace(/^\s*Costo\s*:\s*\$?/i, '') : '';
+    const costDigits = costText.replace(/[^\d]/g, '');
+    const mechanic = mechanicLine
+      ? mechanicLine.replace(/^\s*M[eé]c[aá]nico(?:\s+encargado)?\s*:\s*/i, '').trim()
+      : '';
+    return {
+      cost: costDigits ? Number(costDigits) : null,
+      mechanic_name: mechanic
+    };
+  }
+
+  function cleanJobNotes(notes) {
+    return String(notes || '')
+      .replace(/Kilometraje en \.csv no informado,\s*se us[oó] 0\.?/gi, '')
+      .split(/\r?\n/)
+      .filter((line) => !/^\s*(?:Costo|M[eé]c[aá]nico(?:\s+encargado)?)\s*:/i.test(line))
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .join('\n');
+  }
+
+  function formatJobCost(value) {
+    if (value === null || value === undefined || value === '') return 'Sin costo registrado';
+    const amount = Number(value);
+    if (!Number.isFinite(amount)) return String(value);
+    return new Intl.NumberFormat('es-CL', {
+      style: 'currency',
+      currency: 'CLP',
+      maximumFractionDigits: 0
+    }).format(amount);
+  }
+
+  function setText(id, value, fallback) {
+    const element = document.getElementById(id);
+    const text = value === null || value === undefined ? '' : String(value).trim();
+    element.textContent = text || fallback || 'No registrado';
+  }
+
+  function formatDate(value) {
+    const parts = String(value || '').split('-').map(Number);
+    if (parts.length !== 3 || parts.some((part) => !Number.isInteger(part))) {
+      return value || 'Fecha no registrada';
+    }
+    const date = new Date(parts[0], parts[1] - 1, parts[2]);
+    return new Intl.DateTimeFormat('es-CL', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).format(date);
+  }
+
+  function renderVehicleSearch() {
+    const mode = searchModeInputs.find((input) => input.checked).value;
+    const query = mode === 'plate' ? normalizePlate(vehicleSearch.value) : '';
+    const make = searchMake.value;
+    const model = searchModel.value;
+    const year = searchYear.value.trim();
+    const owner = normalizeSearchText(searchOwner.value);
+    const hasCriteria = mode === 'details' && Boolean(make || model || year || owner);
+    const matches = mode === 'plate'
+      ? (query
+        ? vehicles.filter((vehicle) => normalizePlate(vehicle.plate).includes(query))
+        : vehicles.slice(0, 10))
+      : (hasCriteria
+        ? vehicles.filter((vehicle) =>
+          (!make || vehicle.make === make) &&
+          (!model || vehicle.model === model) &&
+          (!year || String(vehicle.model_year || '') === year) &&
+          (!owner || normalizeSearchText(vehicle.customer_name).includes(owner)))
+        : vehicles.slice(0, 10));
+    vehiclesList.replaceChildren();
+    plateSearchFields.hidden = mode !== 'plate';
+    detailSearchFields.hidden = mode !== 'details';
+    clearVehicleSearch.hidden = mode !== 'plate' || !vehicleSearch.value;
+    vehicleListHeading.textContent = hasCriteria || query
+      ? 'Resultados de búsqueda'
+      : 'Últimas 10 patentes agregadas';
+
+    if (mode === 'plate' && query && matches.length === 0) {
+      vehiclesEmpty.textContent = 'No encontramos esa patente. Puedes registrar el vehículo.';
+      vehiclesEmpty.hidden = false;
+    } else if (vehicles.length === 0) {
+      vehiclesEmpty.textContent = 'Aún no hay vehículos registrados. Puedes agregar el primero.';
+      vehiclesEmpty.hidden = false;
+    } else if ((query || hasCriteria) && matches.length === 0) {
+      vehiclesEmpty.textContent = 'No encontramos vehículos con los datos indicados.';
+      vehiclesEmpty.hidden = false;
+    } else {
+      vehiclesEmpty.hidden = true;
+    }
+
+    const searching = Boolean(query || hasCriteria);
+    vehicleResultCount.textContent = searching
+      ? `${matches.length} vehículo${matches.length === 1 ? '' : 's'} encontrado${matches.length === 1 ? '' : 's'}`
+      : '';
+    showVehicleFormButton.hidden = false;
+    showVehicleFormButton.textContent = vehicles.length === 0
+      ? '＋ Registrar primer vehículo'
+      : '＋ Registrar vehículo';
+
+    matches.forEach((vehicle) => {
+      const item = document.createElement('li');
+      const button = document.createElement('button');
+      const heading = document.createElement('strong');
+      const details = document.createElement('span');
+      const customer = document.createElement('small');
+      button.type = 'button';
+      button.className = 'vehicle-result';
+      heading.textContent = `${vehicle.plate} · ${vehicle.make} ${vehicle.model}`;
+      details.textContent = vehicle.model_year ? `Año ${vehicle.model_year}` : 'Año no registrado';
+      customer.textContent = vehicle.customer_name || 'Cliente no registrado';
+      button.append(heading, details, customer);
+      button.addEventListener('click', () => openVehicle(vehicle));
+      item.append(button);
+      vehiclesList.append(item);
+    });
   }
 
   function renderVehicles(records) {
     vehicles = records;
-    vehiclesList.replaceChildren();
-    jobVehicle.replaceChildren();
-    const placeholder = document.createElement('option');
-    placeholder.value = '';
-    placeholder.textContent = vehicles.length ? 'Selecciona un vehículo' : 'Registra un vehículo primero';
-    jobVehicle.append(placeholder);
-
-    vehicles.forEach((vehicle) => {
-      const option = document.createElement('option');
-      option.value = vehicle.id;
-      option.textContent = `${vehicle.plate} · ${vehicle.make} ${vehicle.model}`;
-      jobVehicle.append(option);
-      appendRecord(
-        vehiclesList,
-        `${vehicle.plate} · ${vehicle.make} ${vehicle.model}`,
-        vehicle.customer_name
-      );
-    });
-    vehiclesEmpty.hidden = vehicles.length > 0;
-    updateJobAvailability();
+    populateSearchOptions();
+    renderVehicleSearch();
   }
 
-  function renderJobs(records) {
+  function populateSelect(select, values, placeholder) {
+    const previousValue = select.value;
+    select.replaceChildren(new Option(placeholder, ''));
+    values.forEach((value) => select.add(new Option(value, value)));
+    if (values.includes(previousValue)) select.value = previousValue;
+  }
+
+  function populateSearchOptions() {
+    const makes = Array.from(new Set(vehicles.map((vehicle) => vehicle.make).filter(Boolean)))
+      .sort((left, right) => left.localeCompare(right, 'es'));
+    populateSelect(searchMake, makes, 'Todas las marcas');
+    updateModelOptions();
+  }
+
+  function updateModelOptions() {
+    const models = Array.from(new Set(vehicles
+      .filter((vehicle) => !searchMake.value || vehicle.make === searchMake.value)
+      .map((vehicle) => vehicle.model)
+      .filter(Boolean)))
+      .sort((left, right) => left.localeCompare(right, 'es'));
+    populateSelect(searchModel, models, 'Todos los modelos');
+  }
+
+  function renderVehicleDetails(vehicle) {
+    setText('vehicle-detail-title', vehicle.plate);
+    setText('vehicle-detail-name', `${vehicle.make} ${vehicle.model}${vehicle.model_year ? ` · ${vehicle.model_year}` : ''}`);
+    setText('vehicle-detail-customer', vehicle.customer_name);
+    setText('vehicle-detail-phone', formatChilePhone(vehicle.contact_phone), 'Sin teléfono');
+    setText('vehicle-detail-email', vehicle.contact_email, 'Sin correo');
+    setText('vehicle-detail-year', vehicle.model_year);
+    setText('vehicle-detail-chassis', vehicle.chassis, 'Sin chasis registrado');
+  }
+
+  function renderJobHistory(records) {
     jobsList.replaceChildren();
-    records.forEach((job) => {
-      const date = new Date(`${job.work_date}T00:00:00`).toLocaleDateString('es-CL');
-      appendRecord(
-        jobsList,
-        `${date} · ${job.plate} · ${job.vehicle}`,
-        `${job.customer_name} — ${job.work_description}`
-      );
-    });
     jobsEmpty.hidden = records.length > 0;
+    document.getElementById('jobs-count').textContent = String(records.length);
+    document.getElementById('vehicle-job-count').textContent = `${records.length} ${records.length === 1 ? 'orden' : 'órdenes'}`;
+
+    records.forEach((job) => {
+      const item = document.createElement('li');
+      const button = document.createElement('button');
+      const meta = document.createElement('span');
+      const title = document.createElement('strong');
+      const description = document.createElement('span');
+      button.type = 'button';
+      button.className = 'job-record';
+      meta.className = 'job-record-meta';
+      meta.textContent = `${formatDate(job.work_date)} · ${Number(job.mileage).toLocaleString('es-CL')} km`;
+      title.textContent = job.work_description || 'Orden de trabajo';
+      description.textContent = 'Ver detalle de la orden →';
+      button.append(meta, title, description);
+      button.addEventListener('click', () => {
+        showJobDetail(job).catch((error) => {
+          setStatus(`No se pudo abrir la orden: ${error.message}`, 'error');
+        });
+      });
+      item.append(button);
+      jobsList.append(item);
+    });
+  }
+
+  async function showJobDetail(job) {
+    selectedJob = job;
+    setText('job-detail-title', `Orden de trabajo · ${formatDate(job.work_date)}`);
+    setText('job-detail-vehicle', selectedVehicle
+      ? `${selectedVehicle.make} ${selectedVehicle.model}`
+      : job.vehicle);
+    setText('job-detail-date', formatDate(job.work_date));
+    setText('job-detail-plate', selectedVehicle ? selectedVehicle.plate : job.plate);
+    setText('job-detail-mileage', `${Number(job.mileage).toLocaleString('es-CL')} km`);
+    setText('job-detail-customer', (selectedVehicle && selectedVehicle.customer_name) || job.customer_name);
+    setText('job-detail-phone', formatChilePhone((selectedVehicle && selectedVehicle.contact_phone) || job.contact_phone), 'Sin teléfono');
+    setText('job-detail-email', (selectedVehicle && selectedVehicle.contact_email) || job.contact_email, 'Sin correo');
+    setText('job-detail-description', job.work_description, 'Sin descripción registrada');
+    setText('job-detail-supplies', job.supplies, 'Sin insumos registrados');
+    const legacy = extractLegacyJobFields(job.notes);
+    setText('job-detail-notes', cleanJobNotes(job.notes), 'Sin observaciones');
+    setText('job-detail-cost', formatJobCost(job.cost ?? legacy.cost));
+    setText('job-detail-mechanic', job.mechanic_name || legacy.mechanic_name, 'Sin información');
+    jobEditButton.hidden = currentRole !== 'ADMIN';
+    jobEditCard.hidden = true;
+    if (!jobDetailDialog.open) jobDetailDialog.showModal();
+    await showJobPhotos(job);
+  }
+
+  async function showJobPhotos(job) {
+    const version = ++jobDetailVersion;
+    jobPhotosList.replaceChildren();
+    document.getElementById('job-photo-count').textContent = '0';
+    jobPhotosEmpty.textContent = 'Cargando imágenes…';
+    jobPhotosEmpty.hidden = false;
+    try {
+      const photos = await fetchJobPhotos(job.id);
+      if (version === jobDetailVersion && selectedJob && selectedJob.id === job.id && jobDetailDialog.open) {
+        renderJobPhotos(photos);
+      }
+    } catch (error) {
+      if (version !== jobDetailVersion || !selectedJob || selectedJob.id !== job.id) return;
+      jobPhotosEmpty.textContent = `No se pudieron cargar las imágenes: ${error.message}`;
+      setStatus(`No se pudieron cargar las imágenes de la orden: ${error.message}`, 'error');
+    }
+  }
+
+  async function fetchJobPhotos(jobId) {
+    const { data, error } = await supabaseClient
+      .from('job_photos')
+      .select(supabasePhotoFields)
+      .eq('job_id', jobId)
+      .order('file_name', { ascending: true });
+    if (error) throw error;
+
+    const photos = await Promise.all((data || []).map(async (photo) => {
+      const { data: signed, error: signedError } = await supabaseClient.storage
+        .from('work-photos')
+        .createSignedUrl(photo.storage_path, 300);
+      return {
+        ...photo,
+        signedUrl: signedError ? '' : signed.signedUrl,
+        urlError: signedError ? signedError.message : ''
+      };
+    }));
+    return photos.sort((left, right) => left.file_name.localeCompare(right.file_name, 'es', { sensitivity: 'base' }));
+  }
+
+  function renderJobPhotos(photos) {
+    jobPhotosList.replaceChildren();
+    document.getElementById('job-photo-count').textContent = String(photos.length);
+    jobPhotosEmpty.hidden = photos.length > 0;
+    jobPhotosEmpty.textContent = 'Esta orden aún no tiene imágenes.';
+
+    photos.forEach((photo) => {
+      const item = document.createElement('li');
+      const name = document.createElement('span');
+      item.className = 'job-photo-item';
+      name.className = 'job-photo-name';
+      name.textContent = photo.file_name;
+      if (photo.signedUrl) {
+        const link = document.createElement('a');
+        const image = document.createElement('img');
+        link.href = photo.signedUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.setAttribute('aria-label', `Abrir imagen ${photo.file_name}`);
+        image.src = photo.signedUrl;
+        image.alt = photo.file_name;
+        link.append(image, name);
+        item.append(link);
+      } else {
+        const unavailable = document.createElement('small');
+        unavailable.className = 'job-photo-unavailable';
+        unavailable.textContent = photo.urlError || 'Archivo no disponible';
+        item.append(name, unavailable);
+      }
+      jobPhotosList.append(item);
+    });
+  }
+
+  function validatePhotoFile(file) {
+    const extension = file.name.match(/\.(jpe?g|png)$/i);
+    if (!extension) throw new Error(`"${file.name}" no es JPG, JPEG ni PNG.`);
+    const expectedMime = extension[1].toLowerCase() === 'png' ? 'image/png' : 'image/jpeg';
+    if (file.type && file.type !== expectedMime) {
+      throw new Error(`El formato del archivo "${file.name}" no coincide con su extensión.`);
+    }
+    if (file.size < 1 || file.size > maxPhotoBytes) {
+      throw new Error(`"${file.name}" debe pesar entre 1 byte y 10 MiB.`);
+    }
+    return { extension: extension[1].toLowerCase(), mimeType: expectedMime };
+  }
+
+  async function uploadJobPhoto(job, file) {
+    const format = validatePhotoFile(file);
+    const storagePath = `${job.id}/${crypto.randomUUID()}.${format.extension}`;
+    const { error: metadataError } = await supabaseClient
+      .from('job_photos')
+      .insert({
+        job_id: job.id,
+        storage_path: storagePath,
+        file_name: file.name,
+        mime_type: format.mimeType,
+        file_size_bytes: file.size
+      });
+    if (metadataError) throw metadataError;
+
+    const { error: uploadError } = await supabaseClient.storage
+      .from('work-photos')
+      .upload(storagePath, file, { contentType: format.mimeType, upsert: false });
+    if (uploadError) {
+      throw new Error(`No se pudo cargar "${file.name}": ${uploadError.message}. Su registro quedó pendiente de revisión.`);
+    }
+  }
+
+  function populateJobEditForm(job) {
+    const legacy = extractLegacyJobFields(job.notes);
+    jobEditForm.elements.namedItem('work_date').value = job.work_date || '';
+    jobEditForm.elements.namedItem('mileage').value = String(job.mileage ?? 0);
+    jobEditForm.elements.namedItem('work_description').value = job.work_description || '';
+    jobEditForm.elements.namedItem('supplies').value = job.supplies || '';
+    jobEditForm.elements.namedItem('notes').value = cleanJobNotes(job.notes);
+    jobEditForm.elements.namedItem('cost').value = job.cost ?? legacy.cost ?? '';
+    jobEditForm.elements.namedItem('mechanic_name').value = job.mechanic_name || legacy.mechanic_name;
+  }
+
+  async function fetchVehicleJobs(vehicleId) {
+    const { data, error } = await supabaseClient
+      .from('jobs')
+      .select(supabaseJobFields)
+      .eq('vehicle_id', vehicleId)
+      .order('work_date', { ascending: false });
+    if (error) throw error;
+    return data || [];
+  }
+
+  async function openVehicle(vehicle) {
+    const version = ++vehicleSelectionVersion;
+    selectedVehicle = vehicle;
+    updateJobAvailability();
+    vehicleFormCard.hidden = true;
+    vehicleEditCard.hidden = true;
+    jobFormCard.hidden = true;
+    renderVehicleDetails(vehicle);
+    renderJobHistory([]);
+    showPortalView('vehicle');
+    setStatus('Cargando el historial del vehículo…', 'info');
+
+    try {
+      const records = await fetchVehicleJobs(vehicle.id);
+      if (version !== vehicleSelectionVersion) return;
+      renderJobHistory(records);
+      setStatus('', 'info');
+    } catch (error) {
+      if (version !== vehicleSelectionVersion) return;
+      setStatus(`No se pudo cargar el historial: ${error.message}`, 'error');
+    }
   }
 
   async function refreshRecords() {
-    const [vehicleResult, jobResult] = await Promise.all([
-      supabaseClient
-        .from('vehicles')
-        .select('id, plate, make, model, customer_name, model_year, chassis, contact_phone, contact_email')
-        .order('created_at', { ascending: false }),
-      supabaseClient
-        .from('jobs')
-        .select('id, vehicle_id, plate, work_date, customer_name, vehicle, work_description')
-        .order('work_date', { ascending: false })
-        .limit(50)
-    ]);
-
-    if (vehicleResult.error) throw vehicleResult.error;
-    if (jobResult.error) throw jobResult.error;
-    renderVehicles(vehicleResult.data || []);
-    renderJobs(jobResult.data || []);
+    const { data, error } = await supabaseClient
+      .from('vehicles')
+      .select(supabaseVehicleFields)
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    renderVehicles(data || []);
   }
+
+  function populateVehicleEditForm(vehicle) {
+    vehicleEditForm.elements.namedItem('customer_name').value = vehicle.customer_name || '';
+    vehicleEditForm.elements.namedItem('contact_phone').value = chileNationalPhone(vehicle.contact_phone);
+    vehicleEditForm.elements.namedItem('contact_email').value = vehicle.contact_email || '';
+    vehicleEditForm.elements.namedItem('chassis').value = vehicle.chassis || '';
+    if (currentRole === 'ADMIN') {
+      vehicleEditForm.elements.namedItem('make').value = vehicle.make || '';
+      vehicleEditForm.elements.namedItem('model').value = vehicle.model || '';
+    }
+  }
+
+  async function saveVehicleChanges(form) {
+    if (!selectedVehicle) throw new Error('Primero abre la ficha de un vehículo.');
+    const contact = vehicleContactValues(form);
+    const updates = {
+      customer_name: form.get('customer_name').trim(),
+      ...contact
+    };
+    if (currentRole === 'ADMIN') {
+      updates.make = form.get('make').trim();
+      updates.model = form.get('model').trim();
+    }
+
+    const { data, error } = await supabaseClient
+      .from('vehicles')
+      .update(updates)
+      .eq('id', selectedVehicle.id)
+      .select(supabaseVehicleFields)
+      .single();
+    if (error) throw error;
+
+    selectedVehicle = data;
+    vehicles = vehicles.map((vehicle) => vehicle.id === data.id ? data : vehicle);
+    renderVehicles(vehicles);
+    renderVehicleDetails(data);
+    vehicleEditCard.hidden = true;
+  }
+
+  if (!config.url || !config.publishableKey) {
+    setStatus('Acceso bloqueado: configura SUPABASE_URL y SUPABASE_PUBLISHABLE_KEY en las propiedades del proyecto de Apps Script.', 'warning');
+    loginButton.disabled = true;
+    return;
+  }
+
+  if (!window.supabase || typeof window.supabase.createClient !== 'function') {
+    setStatus('No se pudo cargar el cliente de autenticación. Revisa la conexión al CDN configurado.', 'error');
+    loginButton.disabled = true;
+    return;
+  }
+
+  try {
+    supabaseClient = window.supabase.createClient(config.url, config.publishableKey, {
+      auth: {
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+        persistSession: true
+      }
+    });
+  } catch (error) {
+    setStatus(`No se pudo inicializar la autenticación: ${error.message}`, 'error');
+    loginButton.disabled = true;
+    return;
+  }
+
+  vehicleSubmit.dataset.label = vehicleSubmit.textContent;
+  vehicleEditSubmit.dataset.label = vehicleEditSubmit.textContent;
+  jobSubmit.dataset.label = jobSubmit.textContent;
+  jobEditSubmit.dataset.label = jobEditSubmit.textContent;
+  jobForm.elements.namedItem('work_date').value = localDateValue();
+  updateJobAvailability();
+
+  loginForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    setStatus('', 'info');
+    setBusy(true);
+
+    const email = loginForm.elements.namedItem('email').value.trim();
+    const passwordField = loginForm.elements.namedItem('password');
+    const password = passwordField.value;
+    passwordField.value = '';
+    try {
+      const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+      if (error) {
+        setStatus(`No se pudo iniciar sesión: ${error.message}`, 'error');
+        return;
+      }
+      if (!data.session) throw new Error('No se recibió una sesión autenticada.');
+      await applySession(data.session);
+    } catch (error) {
+      setStatus(`No se pudo iniciar sesión: ${error.message}`, 'error');
+    } finally {
+      setBusy(false);
+    }
+  });
 
   async function applySession(session) {
     const version = ++sessionVersion;
@@ -189,87 +720,211 @@
     }
   }
 
-  if (!config.url || !config.publishableKey) {
-    setStatus('Acceso bloqueado: configura SUPABASE_URL y SUPABASE_PUBLISHABLE_KEY en las propiedades del proyecto de Apps Script.', 'warning');
-    loginButton.disabled = true;
-    return;
-  }
-
-  if (!window.supabase || typeof window.supabase.createClient !== 'function') {
-    setStatus('No se pudo cargar el cliente de autenticación. Revisa la conexión al CDN configurado.', 'error');
-    loginButton.disabled = true;
-    return;
-  }
-
-  try {
-    supabaseClient = window.supabase.createClient(config.url, config.publishableKey, {
-      auth: {
-        autoRefreshToken: true,
-        detectSessionInUrl: true,
-        persistSession: true
-      }
-    });
-  } catch (error) {
-    setStatus(`No se pudo inicializar la autenticación: ${error.message}`, 'error');
-    loginButton.disabled = true;
-    return;
-  }
-
-  vehicleSubmit.dataset.label = vehicleSubmit.textContent;
-  jobSubmit.dataset.label = jobSubmit.textContent;
-  jobForm.elements.namedItem('work_date').value = localDateValue();
-  updateJobAvailability();
-
-  loginForm.addEventListener('submit', async (event) => {
+  vehicleSearch.addEventListener('input', renderVehicleSearch);
+  searchModeInputs.forEach((input) => input.addEventListener('change', renderVehicleSearch));
+  searchMake.addEventListener('change', () => {
+    updateModelOptions();
+    renderVehicleSearch();
+  });
+  searchModel.addEventListener('change', renderVehicleSearch);
+  searchYear.addEventListener('input', renderVehicleSearch);
+  searchOwner.addEventListener('input', renderVehicleSearch);
+  clearVehicleSearch.addEventListener('click', () => {
+    vehicleSearch.value = '';
+    renderVehicleSearch();
+    vehicleSearch.focus();
+  });
+  showVehicleFormButton.addEventListener('click', () => {
+    vehicleForm.reset();
+    const searchByPlate = searchModeInputs.find((input) => input.checked).value === 'plate';
+    vehicleForm.elements.namedItem('plate').value = searchByPlate ? vehicleSearch.value.trim().toUpperCase() : '';
+    vehicleFormCard.hidden = false;
+    showVehicleFormButton.hidden = true;
+    vehicleForm.elements.namedItem('make').focus();
+  });
+  document.getElementById('cancel-vehicle-form').addEventListener('click', () => {
+    vehicleForm.reset();
+    vehicleFormCard.hidden = true;
+    renderVehicleSearch();
+  });
+  vehicleEditButton.addEventListener('click', () => {
+    if (!selectedVehicle) return;
+    vehicleEditForm.reset();
+    populateVehicleEditForm(selectedVehicle);
+    vehicleEditCard.hidden = false;
+    vehicleEditForm.elements.namedItem('customer_name').focus();
+    vehicleEditCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  document.getElementById('cancel-vehicle-edit').addEventListener('click', () => {
+    vehicleEditForm.reset();
+    vehicleEditCard.hidden = true;
+  });
+  vehicleEditForm.addEventListener('submit', async (event) => {
     event.preventDefault();
+    const form = new FormData(vehicleEditForm);
+    setFormBusy(vehicleEditForm, vehicleEditSubmit, true);
     setStatus('', 'info');
-    setBusy(true);
-
-    const email = loginForm.elements.namedItem('email').value.trim();
-    const passwordField = loginForm.elements.namedItem('password');
-    const password = passwordField.value;
-    passwordField.value = '';
     try {
-      const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
-      if (error) {
-        setStatus(`No se pudo iniciar sesión: ${error.message}`, 'error');
-        return;
-      }
-      if (!data.session) throw new Error('No se recibió una sesión autenticada.');
-      await applySession(data.session);
+      await saveVehicleChanges(form);
+      setStatus('Datos del vehículo actualizados.', 'success');
     } catch (error) {
-      setStatus(`No se pudo iniciar sesión: ${error.message}`, 'error');
+      setStatus(`No se pudieron actualizar los datos: ${error.message}`, 'error');
     } finally {
-      setBusy(false);
+      setFormBusy(vehicleEditForm, vehicleEditSubmit, false);
+    }
+  });
+  document.getElementById('back-to-search').addEventListener('click', () => {
+    vehicleSelectionVersion += 1;
+    selectedVehicle = null;
+    vehicleEditCard.hidden = true;
+    showPortalView('search');
+    setStatus('', 'info');
+    updateJobAvailability();
+  });
+  document.getElementById('new-job-button').addEventListener('click', () => {
+    if (!selectedVehicle) return;
+    jobForm.reset();
+    jobForm.elements.namedItem('work_date').value = localDateValue();
+    jobForm.elements.namedItem('mileage').value = '0';
+    jobFormCard.hidden = false;
+    setStatus('', 'info');
+    jobForm.elements.namedItem('work_description').focus();
+    jobFormCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  document.getElementById('cancel-job-form').addEventListener('click', () => {
+    jobForm.reset();
+    jobFormCard.hidden = true;
+  });
+  document.getElementById('close-job-detail').addEventListener('click', () => {
+    jobDetailDialog.close();
+  });
+  jobDetailDialog.addEventListener('click', (event) => {
+    if (event.target === jobDetailDialog) jobDetailDialog.close();
+  });
+  document.getElementById('print-job-button').addEventListener('click', () => {
+    document.body.classList.add('printing-job');
+    window.addEventListener('afterprint', () => {
+      document.body.classList.remove('printing-job');
+    }, { once: true });
+    window.print();
+  });
+  jobEditButton.addEventListener('click', () => {
+    if (currentRole !== 'ADMIN' || !selectedJob) return;
+    jobEditForm.reset();
+    populateJobEditForm(selectedJob);
+    jobEditCard.hidden = false;
+    jobEditForm.elements.namedItem('work_description').focus();
+    jobEditCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  document.getElementById('cancel-job-edit').addEventListener('click', () => {
+    jobEditForm.reset();
+    jobEditCard.hidden = true;
+  });
+  jobEditForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (currentRole !== 'ADMIN' || !selectedJob) {
+      setStatus('Solo un administrador puede editar órdenes de trabajo.', 'error');
+      return;
+    }
+    const form = new FormData(jobEditForm);
+    Array.from(jobEditForm.elements).forEach((element) => { element.disabled = true; });
+    jobEditSubmit.textContent = 'Guardando…';
+    setStatus('', 'info');
+    let orderUpdated = false;
+    try {
+      const { data, error } = await supabaseClient.from('jobs').update({
+        work_date: form.get('work_date'),
+        mileage: Number(form.get('mileage')),
+        work_description: form.get('work_description').trim(),
+        supplies: form.get('supplies').trim(),
+        notes: cleanJobNotes(form.get('notes')),
+        cost: form.get('cost') === '' ? null : Number(form.get('cost')),
+        mechanic_name: form.get('mechanic_name').trim()
+      }).eq('id', selectedJob.id).select(supabaseJobFields).single();
+      if (error) throw error;
+      orderUpdated = true;
+      renderJobHistory(await fetchVehicleJobs(selectedVehicle.id));
+      await showJobDetail(data);
+      setStatus('Orden actualizada.', 'success');
+    } catch (error) {
+      const message = orderUpdated
+        ? `La orden se actualizó, pero no se pudo refrescar la vista: ${error.message}`
+        : `No se pudo actualizar la orden: ${error.message}`;
+      setStatus(message, 'error');
+    } finally {
+      Array.from(jobEditForm.elements).forEach((element) => { element.disabled = false; });
+      jobEditSubmit.textContent = jobEditSubmit.dataset.label;
+    }
+  });
+  photoUploadForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const files = Array.from(photoFileInput.files || []);
+    const job = selectedJob;
+    if (!job || files.length === 0) {
+      setStatus('Selecciona al menos una imagen para cargar.', 'error');
+      return;
+    }
+    try {
+      files.forEach(validatePhotoFile);
+    } catch (error) {
+      setStatus(error.message, 'error');
+      return;
+    }
+    photoFileInput.disabled = true;
+    photoUploadSubmit.disabled = true;
+    photoUploadSubmit.textContent = 'Subiendo…';
+    let uploaded = 0;
+    try {
+      for (const file of files) {
+        await uploadJobPhoto(job, file);
+        uploaded += 1;
+      }
+      await showJobPhotos(job);
+      setStatus(`${uploaded} imagen${uploaded === 1 ? '' : 'es'} cargada${uploaded === 1 ? '' : 's'}.`, 'success');
+    } catch (error) {
+      const message = uploaded
+        ? `Se cargaron ${uploaded} imágenes; la siguiente falló: ${error.message}`
+        : error.message;
+      setStatus(message, 'error');
+      await showJobPhotos(job);
+    } finally {
+      photoFileInput.disabled = false;
+      photoUploadSubmit.disabled = false;
+      photoUploadSubmit.textContent = 'Subir imágenes';
+      photoFileInput.value = '';
     }
   });
 
   vehicleForm.addEventListener('submit', async (event) => {
     event.preventDefault();
+    const form = new FormData(vehicleForm);
     setFormBusy(vehicleForm, vehicleSubmit, true);
     setStatus('', 'info');
-    const form = new FormData(vehicleForm);
-    const modelYear = form.get('model_year');
     let vehicleCreated = false;
     try {
-      const { error } = await supabaseClient.from('vehicles').insert({
+      const contact = vehicleContactValues(form);
+      const { data, error } = await supabaseClient.from('vehicles').insert({
         plate: form.get('plate').trim().toUpperCase(),
         make: form.get('make').trim(),
         model: form.get('model').trim(),
-        model_year: modelYear ? Number(modelYear) : null,
-        chassis: form.get('chassis').trim(),
+        model_year: form.get('model_year') ? Number(form.get('model_year')) : null,
+        chassis: contact.chassis,
         customer_name: form.get('customer_name').trim(),
-        contact_phone: form.get('contact_phone').trim(),
-        contact_email: form.get('contact_email').trim()
-      });
+        contact_phone: contact.contact_phone,
+        contact_email: contact.contact_email
+      }).select(supabaseVehicleFields).single();
       if (error) throw error;
       vehicleCreated = true;
       vehicleForm.reset();
+      vehicleFormCard.hidden = true;
       await refreshRecords();
+      const createdVehicle = vehicles.find((vehicle) => vehicle.id === data.id);
+      if (!createdVehicle) throw new Error('El vehículo se guardó, pero no aparece en la lista actualizada.');
+      await openVehicle(createdVehicle);
       setStatus('Vehículo registrado.', 'success');
     } catch (error) {
       const message = vehicleCreated
-        ? `El vehículo se guardó, pero no se pudo actualizar la lista: ${error.message}`
+        ? `El vehículo se guardó, pero no se pudo abrir su ficha: ${error.message}`
         : `No se pudo registrar el vehículo: ${error.message}`;
       setStatus(message, 'error');
     } finally {
@@ -279,42 +934,42 @@
 
   jobForm.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const form = new FormData(jobForm);
-    const vehicle = vehicles.find((record) => record.id === form.get('vehicle_id'));
-    if (!vehicle) {
-      setStatus('Selecciona un vehículo registrado.', 'error');
+    if (!selectedVehicle) {
+      setStatus('Primero abre la ficha de un vehículo.', 'error');
       return;
     }
+    const form = new FormData(jobForm);
+    const legacy = extractLegacyJobFields(form.get('notes'));
     setFormBusy(jobForm, jobSubmit, true);
     setStatus('', 'info');
     let jobCreated = false;
     try {
-      const { error } = await supabaseClient.from('jobs').insert({
-        vehicle_id: vehicle.id,
-        plate: vehicle.plate,
+      const { data, error } = await supabaseClient.from('jobs').insert({
+        vehicle_id: selectedVehicle.id,
+        plate: selectedVehicle.plate,
         work_date: form.get('work_date'),
-        customer_name: vehicle.customer_name,
-        contact_phone: vehicle.contact_phone,
-        contact_email: vehicle.contact_email,
-        vehicle: `${vehicle.make} ${vehicle.model}`,
-        chassis: vehicle.chassis,
+        customer_name: selectedVehicle.customer_name,
+        contact_phone: selectedVehicle.contact_phone,
+        contact_email: selectedVehicle.contact_email,
+        vehicle: `${selectedVehicle.make} ${selectedVehicle.model}`,
+        chassis: selectedVehicle.chassis,
         mileage: Number(form.get('mileage')),
         work_description: form.get('work_description').trim(),
         supplies: form.get('supplies').trim(),
-        notes: form.get('notes').trim()
-      });
+        notes: cleanJobNotes(form.get('notes')),
+        cost: form.get('cost') === '' ? legacy.cost : Number(form.get('cost')),
+        mechanic_name: form.get('mechanic_name').trim() || legacy.mechanic_name
+      }).select(supabaseJobFields).single();
       if (error) throw error;
       jobCreated = true;
-      const selectedVehicleId = vehicle.id;
       jobForm.reset();
-      jobForm.elements.namedItem('vehicle_id').value = selectedVehicleId;
-      jobForm.elements.namedItem('work_date').value = localDateValue();
-      jobForm.elements.namedItem('mileage').value = '0';
-      await refreshRecords();
+      jobFormCard.hidden = true;
+      renderJobHistory(await fetchVehicleJobs(selectedVehicle.id));
+      showJobDetail(data);
       setStatus('Orden de trabajo creada.', 'success');
     } catch (error) {
       const message = jobCreated
-        ? `La orden se guardó, pero no se pudo actualizar la lista: ${error.message}`
+        ? `La orden se guardó, pero no se pudo actualizar el historial: ${error.message}`
         : `No se pudo crear la orden: ${error.message}`;
       setStatus(message, 'error');
     } finally {

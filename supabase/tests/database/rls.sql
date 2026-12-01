@@ -1,5 +1,9 @@
 begin;
 
+create schema if not exists extensions;
+create extension if not exists pgtap with schema extensions;
+set local search_path = extensions, public;
+
 select no_plan();
 
 create function pg_temp.was_denied(p_sql text)
@@ -176,8 +180,8 @@ select is(
 );
 select is(
   (select allowed_mime_types from storage.buckets where id = 'work-photos'),
-  array['image/jpeg', 'image/png', 'image/webp']::text[],
-  'photo bucket allows only JPEG, PNG, and WebP'
+  array['image/jpeg', 'image/png']::text[],
+  'photo bucket allows only JPEG and PNG'
 );
 
 insert into public.job_photos (
@@ -199,14 +203,6 @@ values
     'image/png',
     10485760,
     '00000000-0000-0000-0000-000000000002'
-  ),
-  (
-    '10000000-0000-0000-0000-000000000001',
-    'fixture/policy-webp.webp',
-    'policy-webp.webp',
-    'image/webp',
-    100,
-    '00000000-0000-0000-0000-000000000002'
   );
 select is(
   (
@@ -214,18 +210,33 @@ select is(
     from public.job_photos
     where storage_path in (
       'fixture/policy-min.jpg',
-      'fixture/policy-max.png',
-      'fixture/policy-webp.webp'
+      'fixture/policy-max.png'
     )
   ),
-  3,
+  2,
   'photo metadata accepts allowed types and inclusive size boundaries'
 );
 delete from public.job_photos
 where storage_path in (
   'fixture/policy-min.jpg',
-  'fixture/policy-max.png',
-  'fixture/policy-webp.webp'
+  'fixture/policy-max.png'
+);
+
+select ok(
+  pg_temp.violates_check($command$
+    insert into public.job_photos (
+      job_id, storage_path, file_name, mime_type, file_size_bytes, uploaded_by
+    )
+    values (
+      '10000000-0000-0000-0000-000000000001',
+      'fixture/policy-webp.webp',
+      'policy-webp.webp',
+      'image/webp',
+      100,
+      '00000000-0000-0000-0000-000000000002'
+    )
+  $command$),
+  'photo metadata rejects WebP'
 );
 
 select ok(
@@ -412,13 +423,41 @@ select ok(
   'client cannot forge a vehicle author'
 );
 
+update public.vehicles
+set customer_name = 'Cliente actualizado por mecánico',
+    contact_phone = '+56 9 1111 2222',
+    contact_email = 'cliente@example.invalid',
+    chassis = 'CHASIS-FICTICIO-01'
+where id = '30000000-0000-0000-0000-000000000001';
+select is(
+  (
+    select customer_name || '|' || contact_phone || '|' || contact_email || '|' || chassis
+    from public.vehicles
+    where id = '30000000-0000-0000-0000-000000000001'
+  ),
+  'Cliente actualizado por mecánico|+56 9 1111 2222|cliente@example.invalid|CHASIS-FICTICIO-01',
+  'mechanic can update vehicle owner contact details and chassis'
+);
 select ok(
   pg_temp.was_denied($command$
     update public.vehicles
     set model = 'Modelo alterado'
     where id = '30000000-0000-0000-0000-000000000002'
-    $command$),
-  'mechanic cannot edit vehicles'
+  $command$),
+  'mechanic cannot change a vehicle model'
+);
+select ok(
+  pg_temp.was_denied($command$
+    update public.vehicles
+    set make = 'Marca alterada'
+    where id = '30000000-0000-0000-0000-000000000002'
+  $command$),
+  'mechanic cannot change a vehicle make'
+);
+select is(
+  (select model from public.vehicles where id = '30000000-0000-0000-0000-000000000002'),
+  'Modelo de prueba 02',
+  'vehicle model remains unchanged after denied mechanic update'
 );
 
 select ok(
@@ -453,14 +492,28 @@ select is(
 insert into storage.objects (bucket_id, name)
 values ('work-photos', 'fixture/mechanic-added.jpg');
 
-update public.jobs
-set notes = 'Editado por el mecánico propietario'
-where id = '10000000-0000-0000-0000-000000000001';
-
+select is(
+  pg_temp.affected_rows($command$
+    update public.jobs
+    set notes = 'No debe cambiar'
+    where id = '10000000-0000-0000-0000-000000000001'
+  $command$),
+  0,
+  'mechanic cannot edit even their own job'
+);
 select is(
   (select notes from public.jobs where id = '10000000-0000-0000-0000-000000000001'),
-  'Editado por el mecánico propietario',
-  'mechanic can edit their own job'
+  '',
+  'job remains unchanged after denied mechanic update'
+);
+select is(
+  pg_temp.affected_rows($command$
+    update public.jobs
+    set cost = 1
+    where id = '10000000-0000-0000-0000-000000000001'
+  $command$),
+  0,
+  'mechanic cannot edit the separate cost field'
 );
 
 select is(
@@ -627,6 +680,20 @@ select is(
   'admin-created vehicle author comes from the authenticated identity'
 );
 
+update public.vehicles
+set make = 'Marca actualizada por admin',
+    model = 'Modelo actualizado por admin'
+where id = '30000000-0000-0000-0000-000000000001';
+select is(
+  (
+    select make || '|' || model
+    from public.vehicles
+    where id = '30000000-0000-0000-0000-000000000001'
+  ),
+  'Marca actualizada por admin|Modelo actualizado por admin',
+  'admin can change vehicle make and model'
+);
+
 insert into public.jobs (
   vehicle_id, plate, work_date, customer_name, vehicle
 )
@@ -686,12 +753,32 @@ select ok(
 );
 
 update public.jobs
-set notes = 'Editado por administrador'
+set notes = 'Editado por administrador',
+    cost = 50000,
+    mechanic_name = 'Taller Admin'
 where id = '10000000-0000-0000-0000-000000000001';
 select is(
   (select notes from public.jobs where id = '10000000-0000-0000-0000-000000000001'),
   'Editado por administrador',
   'admin can edit another author''s job'
+);
+select is(
+  (
+    select cost
+    from public.jobs
+    where id = '10000000-0000-0000-0000-000000000001'
+  ),
+  50000::numeric,
+  'admin can edit a job cost'
+);
+select is(
+  (
+    select mechanic_name
+    from public.jobs
+    where id = '10000000-0000-0000-0000-000000000001'
+  ),
+  'Taller Admin',
+  'admin can edit the assigned mechanic field'
 );
 
 delete from public.jobs

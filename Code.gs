@@ -4,7 +4,12 @@ const APP_CONFIG = Object.freeze({
 });
 
 function doGet() {
-  const template = HtmlService.createTemplateFromFile('Index');
+  let template;
+  try {
+    template = HtmlService.createTemplateFromFile('index');
+  } catch (error) {
+    template = HtmlService.createTemplateFromFile('Index');
+  }
   const properties = PropertiesService.getScriptProperties();
   template.supabaseUrl = properties.getProperty('SUPABASE_URL') || '';
   template.supabasePublishableKey = properties.getProperty('SUPABASE_PUBLISHABLE_KEY') || '';
